@@ -22,6 +22,8 @@
 #include <linux/tty_driver.h>
 #include <linux/console.h>
 #include <linux/init.h>
+#include <linux/io.h>
+#include <linux/timer.h>
 #include <linux/jiffies.h>
 #include <linux/nmi.h>
 #include <linux/module.h>
@@ -70,7 +72,7 @@ static u64 overflow_gap;
  */
 int printk_disable_uart;
 
-module_param_named(disable_uart, printk_disable_uart, int, 0644);
+module_param_named(disable_uart, printk_disable_uart, int, 0444);
 
 bool mt_get_uartlog_status(void)
 {
@@ -92,6 +94,8 @@ void set_uartlog_status(bool value)
 #ifdef CONFIG_MTK_PRINTK_UART_CONSOLE
 void mt_disable_uart(void)
 {
+	pr_err("[UART-KEEP] mt_disable_uart called, value=%d need_console=%d\n",
+	       printk_disable_uart, mt_need_uart_console);
 	/* uart print not always enable */
 	if ((mt_need_uart_console != 1) && (printk_disable_uart != 2))
 		printk_disable_uart = 1;
@@ -2134,6 +2138,9 @@ static size_t log_output(int facility, int level, enum log_flags lflags, const c
 
 }
 
+/* YDT1: private copy of every log line, drained by the raw-UART heartbeat */
+void ydt1_log_push(const char *s, unsigned int n);
+
 asmlinkage int vprintk_emit(int facility, int level,
 			    const char *dict, size_t dictlen,
 			    const char *fmt, va_list args)
@@ -2246,6 +2253,8 @@ asmlinkage int vprintk_emit(int facility, int level,
 #ifdef CONFIG_EARLY_PRINTK_DIRECT
 	printascii(text);
 #endif
+
+	ydt1_log_push(text, text_len);
 
 	if (level == LOGLEVEL_DEFAULT)
 		level = default_message_loglevel;
@@ -2904,7 +2913,7 @@ skip:
 				(unsigned long)len_con_write_pstore,
 				(unsigned long)time_con_write_pstore,
 				rem_nsec_con_write_pstore/1000,
-				mtk8250_uart_dump());
+				"skipped");
 			break;
 		}
 		/* print the uart status next time enter the console_unlock */
@@ -3112,7 +3121,7 @@ void console_start(struct console *console)
 }
 EXPORT_SYMBOL(console_start);
 
-static int __read_mostly keep_bootcon;
+static int __read_mostly keep_bootcon = 1; /* ydt1: 保留 earlycon，ttyS0 波特率不正确 */
 
 static int __init keep_bootcon_setup(char *str)
 {
@@ -3874,3 +3883,163 @@ void get_kernel_log_buffer(unsigned long *addr,
 	*start = (unsigned long)&log_first_idx;
 }
 #endif
+
+/*
+ * YDT1 bring-up instrument.
+ *
+ * Two things are needed once printk's console flush can stall: a liveness
+ * signal that never goes through printk, and a copy of the log that survives
+ * printk being wedged. So:
+ *   - every message is also appended to a private ring buffer by
+ *     ydt1_log_push(), with its own lock, never touching logbuf_lock;
+ *   - a timer pushes the ring contents straight at the UART registers and
+ *     emits a "[HB]" tick, so a silent console and a dead SoC can be told
+ *     apart at a glance.
+ */
+#define YDT1_HB_UART_BASE	0x11002000
+#define YDT1_HB_PERIOD_SEC	1
+#define YDT1_RING_SIZE		(1024 * 1024)
+#define YDT1_DUMP_MAX		(16 * 1024)
+
+static void __iomem *ydt1_hb_io;
+static struct timer_list ydt1_hb_timer;
+
+static char ydt1_ring[YDT1_RING_SIZE];
+static char ydt1_dump_buf[YDT1_DUMP_MAX];
+static unsigned int ydt1_ring_head;
+static unsigned int ydt1_ring_read;
+static unsigned int ydt1_ring_drop;
+static DEFINE_RAW_SPINLOCK(ydt1_ring_lock);
+
+static void ydt1_hb_putc(char c)
+{
+	int n = 200000;
+
+	while (n-- > 0 && !(readl(ydt1_hb_io + 0x14) & (1 << 5)))
+		cpu_relax();
+	writel(c, ydt1_hb_io);
+}
+
+static void ydt1_raw_puts(const char *s, unsigned int n)
+{
+	if (!ydt1_hb_io)
+		return;
+	while (n--)
+		ydt1_hb_putc(*s++);
+}
+
+/*
+ * A handful of MTK drivers print once a second, forever, and drowned out the
+ * init service lines needed to see why userspace HALs fail.  The ring is for
+ * boot diagnosis, not for these.  Only the head of the message is searched:
+ * this runs inside printk, possibly with interrupts off.
+ */
+static const char * const ydt1_noise[] = {
+	"mt6370_pmu_charger",
+	"mt635x-auxadc",
+	"mt635x_auxadc_read_raw",
+	"mtk_switch_charging_run",
+	"charger_manager_set_",
+	"[CH3_DBG]",
+	"[HPS]",
+	"[Power/dcm]",
+	"<<GTP-INF>>",
+	"fg_daemon_get_data",
+	"tick broadcast",
+};
+
+#define YDT1_NOISE_WINDOW	64
+
+static bool ydt1_is_noise(const char *s, unsigned int n)
+{
+	unsigned int k;
+
+	if (n > YDT1_NOISE_WINDOW)
+		n = YDT1_NOISE_WINDOW;
+	for (k = 0; k < ARRAY_SIZE(ydt1_noise); k++) {
+		const char *pat = ydt1_noise[k];
+		unsigned int plen = strlen(pat);
+		unsigned int j, i;
+
+		if (plen > n)
+			continue;
+		for (j = 0; j + plen <= n; j++) {
+			for (i = 0; i < plen && s[j + i] == pat[i]; i++)
+				;
+			if (i == plen)
+				return true;
+		}
+	}
+	return false;
+}
+
+void ydt1_log_push(const char *s, unsigned int n)
+{
+	unsigned long flags;
+	unsigned int i;
+
+	if (!n)
+		return;
+	if (ydt1_is_noise(s, n))
+		return;
+	/* trylock: never risk a stall or a recursion inside printk */
+	if (!raw_spin_trylock_irqsave(&ydt1_ring_lock, flags))
+		return;
+	for (i = 0; i < n; i++) {
+		if (ydt1_ring_head - ydt1_ring_read >= YDT1_RING_SIZE) {
+			ydt1_ring_read++;
+			ydt1_ring_drop++;
+		}
+		ydt1_ring[ydt1_ring_head++ % YDT1_RING_SIZE] = s[i];
+	}
+	raw_spin_unlock_irqrestore(&ydt1_ring_lock, flags);
+}
+
+static void ydt1_ring_dump(void)
+{
+	unsigned long flags;
+	unsigned int avail, n, i, dropped = 0;
+
+	for (;;) {
+		raw_spin_lock_irqsave(&ydt1_ring_lock, flags);
+		avail = ydt1_ring_head - ydt1_ring_read;
+		n = min(avail, (unsigned int)sizeof(ydt1_dump_buf));
+		for (i = 0; i < n; i++)
+			ydt1_dump_buf[i] =
+				ydt1_ring[ydt1_ring_read++ % YDT1_RING_SIZE];
+		dropped = ydt1_ring_drop;
+		ydt1_ring_drop = 0;
+		raw_spin_unlock_irqrestore(&ydt1_ring_lock, flags);
+
+		if (dropped)
+			pr_err_ratelimited("[YDT1] log ring overflow, %u dropped\n",
+					   dropped);
+		if (!n)
+			break;
+		ydt1_raw_puts(ydt1_dump_buf, n);
+		if (n < sizeof(ydt1_dump_buf))
+			break;
+	}
+}
+
+static void ydt1_hb_fn(unsigned long data)
+{
+	if (!ydt1_hb_io)
+		return;
+	ydt1_ring_dump();
+	ydt1_raw_puts("[HB]\n", 5);
+	mod_timer(&ydt1_hb_timer, jiffies + YDT1_HB_PERIOD_SEC * HZ);
+}
+
+static int __init ydt1_hb_init(void)
+{
+	/* ioremap() must happen in process context: __get_vm_area_node() has
+	 * BUG_ON(in_interrupt()), so it cannot be called from the timer. */
+	ydt1_hb_io = ioremap(YDT1_HB_UART_BASE, 0x1000);
+	if (!ydt1_hb_io)
+		return 0;
+	setup_timer(&ydt1_hb_timer, ydt1_hb_fn, 0);
+	mod_timer(&ydt1_hb_timer, jiffies + 5 * HZ);
+	return 0;
+}
+device_initcall(ydt1_hb_init);

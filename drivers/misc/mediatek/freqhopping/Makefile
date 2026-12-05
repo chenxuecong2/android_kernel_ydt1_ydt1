@@ -28,5 +28,10 @@ obj-y += mt6765/
 endif
 
 
-subdir-ccflags-y += -I$(srctree)/drivers/misc/mediatek/freqhopping/$(MTK_PLATFORM)/
-obj-y += $(MTK_PLATFORM)/
+# mt6761 shares the mt6765 FHCTL implementation
+FH_PLATFORM := $(MTK_PLATFORM)
+ifeq ($(MTK_PLATFORM),mt6761)
+FH_PLATFORM := mt6765
+endif
+subdir-ccflags-y += -I$(srctree)/drivers/misc/mediatek/freqhopping/$(FH_PLATFORM)/
+obj-y += $(FH_PLATFORM)/

@@ -150,6 +150,16 @@ struct compat_disp_caps_info {
 	compat_uint_t rsz_list_length;
 	compat_uint_t rsz_in_max[2];
 	compat_int_t is_support_three_session;
+	/*
+	 * YDT1: the 32-bit HWC in this device's /vendor computes
+	 * DISP_IOCTL_GET_DISPLAY_CAPS with sizeof == 156, i.e. its disp_caps_info
+	 * carries four more capability words than this tree's structure (140).
+	 * The size is encoded into the ioctl number, so without these
+	 * placeholders the command arrives as 0x409c4fdb and matches nothing,
+	 * and DispDevice()'s constructor aborts.  Report the extra caps as 0
+	 * (unsupported) -- that is the truthful answer from an older driver.
+	 */
+	compat_uint_t newer_caps_unsupported[4];
 };
 
 

@@ -19,3 +19,6 @@
 
 obj-$(CONFIG_MTK_FB) += dispsys/
 obj-$(CONFIG_MTK_FB) += videox/
+
+subdir-ccflags-y += -I$(srctree)/drivers/misc/mediatek/video/mt6765/dispsys
+subdir-ccflags-y += -I$(srctree)/drivers/misc/mediatek/video/mt6765/videox

@@ -31,9 +31,14 @@ void mt_fiq_cache_flush_all(void)
 
 static int __init fiq_cache_init(void)
 {
+	unsigned long *step_pa = aee_rr_rec_fiq_cache_step_pa();
 
-	mt_secure_call(MTK_SIP_KERNEL_CACHE_FLUSH_INIT,
-		(unsigned long)aee_rr_rec_fiq_cache_step_pa(),
+	/* ydt1: ram_console 未初始化时该函数返回 NULL（本机 mrdump 因 LK 版本
+	 * 不匹配失败），原来直接把 NULL 传下去，随后在 aee_rr 里空指针 panic。 */
+	if (!step_pa)
+		return 0;
+
+	mt_secure_call(MTK_SIP_KERNEL_CACHE_FLUSH_INIT, (unsigned long)step_pa,
 		0, 0, 0);
 
 	return 0;

@@ -26,6 +26,8 @@ ccflags-y += \
 	-I$(srctree)/drivers/misc/mediatek/video/common/   \
 	-I$(srctree)/drivers/misc/mediatek/video/common/rdma10/ \
 	-I$(srctree)/drivers/misc/mediatek/video/common/wdma10/ \
+	-I$(srctree)/drivers/misc/mediatek/video/mt6765/videox/   \
+	-I$(srctree)/drivers/misc/mediatek/video/mt6765/dispsys/   \
 	-I$(srctree)/drivers/misc/mediatek/video/$(MTK_PLATFORM)/dispsys/   \
 	-I$(srctree)/drivers/misc/mediatek/video/$(MTK_PLATFORM)/videox/   \
 	-I$(srctree)/drivers/misc/mediatek/sync/      \

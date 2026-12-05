@@ -96,7 +96,10 @@ obj-y += mtkfb_dummy.o
 endif
 
 subdir-ccflags-y += -I$(srctree)/drivers/misc/mediatek/mmp/
-subdir-ccflags-y += -I$(srctree)/drivers/misc/mediatek/m4u/$(MTK_PLATFORM) \
+subdir-ccflags-y += -I$(srctree)/drivers/misc/mediatek/m4u/$(MTK_PLATFORM)
+subdir-ccflags-y += -I$(srctree)/drivers/misc/mediatek/video/mt6765/dispsys
+subdir-ccflags-y += -I$(srctree)/drivers/misc/mediatek/video/mt6765/videox
+subdir-ccflags-y += -I$(srctree)/drivers/misc/mediatek/video/common
 
 
 ccflags-$(CONFIG_MTK_LCM) += -I$(srctree)/drivers/misc/mediatek/lcm/inc

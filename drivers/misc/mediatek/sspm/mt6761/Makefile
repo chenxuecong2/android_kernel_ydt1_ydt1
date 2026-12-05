@@ -1,4 +1,4 @@
-obj-y += sspm_platform-y
+obj-y += sspm_platform.o
 
 subdir-ccflags-y += -I$(srctree)/drivers/misc/mediatek/sspm
 

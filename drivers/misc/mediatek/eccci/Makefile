@@ -15,6 +15,7 @@ ifeq ($(CONFIG_MTK_ECCCI_DRIVER), y)
 
 obj-$(CONFIG_MTK_ECCCI_DRIVER) := ccci.o
 ccflags-y += -I$(srctree)/drivers/misc/mediatek/eccci/inc/
+ccflags-y += -I$(srctree)/drivers/misc/mediatek/eccci/mt6765
 ccflags-y += -I$(srctree)/drivers/misc/mediatek/eccci/$(MTK_PLATFORM)
 ccflags-y += -I$(srctree)/drivers/misc/mediatek/ccmni/
 ccflags-y += -I$(srctree)/drivers/misc/mediatek/conn_md/include/
@@ -35,7 +36,11 @@ ccci-y += modem_sys3.o
 endif
 
 # platform code
-obj-y += $(subst ",,$(CONFIG_MTK_PLATFORM))/
+ECCCI_PLATFORM := $(subst ",,$(CONFIG_MTK_PLATFORM))
+ifeq ($(CONFIG_MACH_MT6761),y)
+ECCCI_PLATFORM := mt6765
+endif
+obj-y += $(ECCCI_PLATFORM)/
 
 else
 obj-  := dummy.o # avoid build error

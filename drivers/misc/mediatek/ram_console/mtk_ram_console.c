@@ -631,9 +631,14 @@ static void *remap_lowmem(phys_addr_t start, phys_addr_t size)
 }
 #endif
 
+/*
+ * LK writes chosen/ram_console as four native u32 cells: addr, size, type,
+ * offset. Only addr and size are read here. Using unsigned long instead makes
+ * each field swallow two cells on arm64.
+ */
 struct mem_desc_t {
-	unsigned long start;
-	unsigned long size;
+	u32 start;
+	u32 size;
 };
 
 #if defined(CONFIG_MTK_RAM_CONSOLE_USING_SRAM)
@@ -651,7 +656,8 @@ static int __init dt_get_ram_console(unsigned long node, const char *uname,
 			"ram_console", NULL);
 	if (sram) {
 		pr_notice("ram_console:[DT] 0x%lx@0x%lx\n",
-				sram->size, sram->start);
+				(unsigned long)sram->size,
+				(unsigned long)sram->start);
 		*(struct mem_desc_t *) data = *sram;
 	}
 
@@ -674,13 +680,14 @@ static int __init ram_console_early_init(void)
 			sram.size = CONFIG_MTK_RAM_CONSOLE_SIZE;
 		}
 		bufp = ioremap_wc(sram.start, sram.size);
-		ram_console_buffer_pa = (struct ram_console_buffer *)sram.start;
-		if (bufp)
+		if (bufp) {
+			ram_console_buffer_pa =
+				(struct ram_console_buffer *)(unsigned long)sram.start;
 			buffer_size = sram.size;
-		else {
+		} else {
 			pr_err("ram_console: ioremap failed, [0x%lx, 0x%lx]\n",
-					sram.start,
-			       sram.size);
+					(unsigned long)sram.start,
+			       (unsigned long)sram.size);
 			return 0;
 		}
 	} else {

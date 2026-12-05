@@ -189,6 +189,17 @@ int mrdump_common_die(int fiq_step, int reboot_reason, const char *msg,
 	mrdump_mini_ke_cpu_regs(regs);
 	dis_D_inner_fL1L2();
 	console_unlock();
+	/*
+	 * YDT1 bring-up: stock MTK resets the whole device on the first oops,
+	 * so a single broken driver keeps userspace from ever starting. For a
+	 * plain kernel oops, fall back to standard Linux behaviour instead and
+	 * let the faulting task die. Revisit once the drivers are clean.
+	 */
+	if (reboot_reason == AEE_REBOOT_MODE_KERNEL_OOPS) {
+		bust_spinlocks(0);
+		pr_err("mrdump: oops recorded, killing task instead of resetting\n");
+		return NOTIFY_DONE;
+	}
 	aee_exception_reboot();
 	return NOTIFY_DONE;
 }

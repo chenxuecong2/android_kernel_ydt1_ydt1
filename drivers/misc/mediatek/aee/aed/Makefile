@@ -12,6 +12,8 @@
 #
 
 subdir-ccflags-y += -Idrivers/misc/mediatek/aee/mrdump/
+subdir-ccflags-y += -I$(srctree)/drivers/misc/mediatek/aee/mrdump/
+subdir-ccflags-y += -I$(srctree)/drivers/misc/mediatek/video/mt6765/videox/
 
 obj-$(CONFIG_MTK_AEE_AED) += aed.o
 aed-y := aed-main.o aed-debug.o

@@ -967,7 +967,11 @@ static int __ref kernel_init(void *unused)
 	kernel_init_freeable();
 	/* need to finish all async __init code before freeing the memory */
 	async_synchronize_full();
-	free_initmem();
+	/*
+	 * YDT1: free_initmem() is skipped. Reclaiming the ~5MB of initmem is a
+	 * pure optimisation, but free_reserved_area() wedges this port and the
+	 * PMIC AP watchdog then resets the device. Restore once userspace is up.
+	 */
 	mark_readonly();
 	system_state = SYSTEM_RUNNING;
 	numa_default_policy();

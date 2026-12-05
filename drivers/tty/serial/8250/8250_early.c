@@ -85,10 +85,16 @@ static void __init serial8250_early_out(struct uart_port *port, int offset, int 
 static void __init serial_putc(struct uart_port *port, int c)
 {
 	unsigned int status;
+	int retries = 100000;
 
 	serial8250_early_out(port, UART_TX, c);
 
-	for (;;) {
+	/*
+	 * YDT1: this loop runs under console_sem with IRQs off, and keep_bootcon
+	 * keeps it registered for the whole uptime. Without a bound, a stalled
+	 * transmitter spins here forever and wedges console output completely.
+	 */
+	while (retries-- > 0) {
 		status = serial8250_early_in(port, UART_LSR);
 		if ((status & BOTH_EMPTY) == BOTH_EMPTY)
 			break;

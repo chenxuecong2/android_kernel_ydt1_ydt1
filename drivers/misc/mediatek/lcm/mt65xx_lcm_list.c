@@ -1122,6 +1122,9 @@ struct LCM_DRIVER *lcm_driver_list[] = {
 #if defined(HX83112B_FHDP_DSI_CMD_AUO_RT5081)
 	&hx83112b_fhdp_dsi_cmd_auo_rt5081_lcm_drv,
 #endif
+#if defined(ST7703_DSI_HD)
+	&st7703_dsi_hd_lcm_drv,
+#endif
 };
 
 unsigned char lcm_name_list[][128] = {

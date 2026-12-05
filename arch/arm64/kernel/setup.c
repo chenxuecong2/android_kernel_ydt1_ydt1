@@ -40,6 +40,8 @@
 #include <linux/proc_fs.h>
 #include <linux/memblock.h>
 #include <linux/of_fdt.h>
+#include <linux/serial_core.h>
+#include <linux/io.h>
 #include <linux/efi.h>
 #include <linux/psci.h>
 #include <linux/mm.h>
@@ -231,6 +233,40 @@ static void __init request_standard_resources(void)
 
 u64 __cpu_logical_map[NR_CPUS] = { [0 ... NR_CPUS-1] = INVALID_HWID };
 
+/*
+ * ydt1: 裸串口打印。
+ *
+ * 不注册 console、不碰分频，只轮询 LSR.THRE 后写 THR —— 分频是 LK 配好的
+ * 921600，任何重设都会毁掉它（earlycon 的 init_port() 就是这么干坏事的）。
+ * 用来在 setup_arch() 入口拿到最早的一行证据。
+ */
+static void __iomem *ydt1_uart;
+
+static void __init ydt1_putc(char c)
+{
+	unsigned int n = 200000;
+
+	if (!ydt1_uart)
+		return;
+	while (!(readl(ydt1_uart + 0x14) & (1 << 5)) && --n)
+		;
+	writew(c, ydt1_uart);
+}
+
+static void __init ydt1_puts(const char *s)
+{
+	while (*s)
+		ydt1_putc(*s++);
+}
+
+static void __init ydt1_puthex(u32 v)
+{
+	int i;
+
+	for (i = 28; i >= 0; i -= 4)
+		ydt1_putc("0123456789abcdef"[(v >> i) & 0xf]);
+}
+
 void __init setup_arch(char **cmdline_p)
 {
 	pr_info("Boot CPU: AArch64 Processor [%08x]\n", read_cpuid_id());
@@ -246,9 +282,46 @@ void __init setup_arch(char **cmdline_p)
 	early_fixmap_init();
 	early_ioremap_init();
 
+	/*
+	 * ydt1: 最早的一行证据 —— 内核有没有进 setup_arch、x0 指的 DTB 合不合法。
+	 *
+	 * 合法 FDT 的 magic 是 0xd00dfeed；用 readl() 按小端读出来会是 0xedfe0dd0。
+	 */
+	ydt1_uart = early_ioremap(0x11002000, 0x1000);
+	ydt1_puts("\n[ydt1] setup_arch reached fdt=");
+	ydt1_puthex((u32)__fdt_pointer);
+	{
+		void __iomem *f = early_ioremap(__fdt_pointer, 0x100);
+
+		if (!f) {
+			ydt1_puts(" dtb-unmapped");
+		} else {
+			ydt1_puts(" dtb=");
+			ydt1_puthex(readl(f));
+			ydt1_puts(" size=");
+			ydt1_puthex(readl(f + 4));
+		}
+	}
+	ydt1_puts("\n");
+
+	/*
+	 * ydt1: 注册 8250 earlycon。
+	 *
+	 * cmdline 里的 earlycon= 会被 LK 重写 cmdline 时丢掉，所以直接在代码里注册。
+	 * 放在 setup_machine_fdt() 之前：如果 DTB 校验失败内核会直接 panic 且
+	 * 那时还没有任何 console，日志就全丢了。
+	 *
+	 * 故意不给波特率：earlycon 对 "uart,mmio32,<addr>" 形式会把 uartclk 当成
+	 * BASE_BAUD*16（29.4912MHz），而 MTK 实际 UART 时钟不是这个值，带波特率
+	 * 会走 init_port() 把 LK 配好的分频改错，输出就变成纯 0x00 噪声。
+	 * 不带波特率则只关中断、沿用现有分频。
+	 */
+	setup_earlycon("uart,mmio32,0x11002000");
+
 	setup_machine_fdt(__fdt_pointer);
 
 	parse_early_param();
+
 
 	/*
 	 *  Unmask asynchronous aborts after bringing up possible earlycon.

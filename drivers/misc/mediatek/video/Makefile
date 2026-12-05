@@ -24,7 +24,12 @@ ifneq ($(CONFIG_MTK_LCM), y)
 	obj-y += mtdummy/
 else
 	######################################
-	obj-$(CONFIG_MTK_FB) += $(subst ",,$(CONFIG_MTK_PLATFORM))/
+# mt6761 shares the mt6765 display driver
+VIDEO_PLATFORM := $(subst ",,$(CONFIG_MTK_PLATFORM))
+ifneq ($(filter y,$(CONFIG_MACH_MT6765) $(CONFIG_MACH_MT6761)),)
+VIDEO_PLATFORM := mt6765
+endif
+	obj-$(CONFIG_MTK_FB) += $(VIDEO_PLATFORM)/
 	obj-$(CONFIG_MACH_MT6763) += common/
 	obj-$(CONFIG_MACH_MT6755) += common/
 	obj-$(CONFIG_MACH_MT6797) += common/

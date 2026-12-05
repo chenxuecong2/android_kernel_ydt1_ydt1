@@ -116,6 +116,10 @@ static int compat_put_disp_caps_info(
 	err |= get_user(u, &(data->is_support_three_session));
 	err |= put_user(u, &(data32->is_support_three_session));
 
+	/* fields this driver does not have: always report "unsupported" */
+	for (i = 0; i < ARRAY_SIZE(data32->newer_caps_unsupported); i++)
+		err |= put_user(0, &(data32->newer_caps_unsupported[i]));
+
 	return err;
 }
 

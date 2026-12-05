@@ -166,8 +166,15 @@ enum IMGSENSOR_RETURN imgsensor_i2c_read(
 	u16 id,
 	int speed)
 {
-	struct IMGSENSOR_I2C_INST *pinst = pi2c_cfg->pinst;
+	struct IMGSENSOR_I2C_INST *pinst;
 	enum   IMGSENSOR_RETURN    ret   = IMGSENSOR_RETURN_SUCCESS;
+
+	/* The legacy wrappers pass pgi2c_cfg_legacy, which stays NULL until a
+	 * sensor is registered. A camera HAL ioctl before that used to fault. */
+	if (pi2c_cfg == NULL || pi2c_cfg->pinst == NULL ||
+	    pi2c_cfg->pinst->pi2c_client == NULL)
+		return IMGSENSOR_RETURN_ERROR;
+	pinst = pi2c_cfg->pinst;
 
 	mutex_lock(&pi2c_cfg->i2c_mutex);
 
@@ -215,12 +222,19 @@ enum IMGSENSOR_RETURN imgsensor_i2c_write(
 	u16 id,
 	int speed)
 {
-	struct IMGSENSOR_I2C_INST *pinst = pi2c_cfg->pinst;
+	struct IMGSENSOR_I2C_INST *pinst;
 	enum   IMGSENSOR_RETURN    ret   = IMGSENSOR_RETURN_SUCCESS;
-	struct i2c_msg     *pmsg  = pinst->msg;
+	struct i2c_msg     *pmsg;
 	u8                 *pdata = pwrite_data;
 	u8                 *pend  = pwrite_data + write_length;
 	int i   = 0;
+
+	/* see imgsensor_i2c_read() */
+	if (pi2c_cfg == NULL || pi2c_cfg->pinst == NULL ||
+	    pi2c_cfg->pinst->pi2c_client == NULL)
+		return IMGSENSOR_RETURN_ERROR;
+	pinst = pi2c_cfg->pinst;
+	pmsg = pinst->msg;
 
 	mutex_lock(&pi2c_cfg->i2c_mutex);
 

@@ -485,16 +485,19 @@ PVRSRVConnectKM(CONNECTION_DATA *psConnection,
 	 */
 	if (ui32ClientDDKVersion != ui32DDKVersion)
 	{
-		if(!psSRVData->sDriverInfo.bIsNoMatch)
-			psSRVData->sDriverInfo.bIsNoMatch = IMG_TRUE;
-		PVR_LOG(("(FAIL) %s: Incompatible driver DDK version (%u.%u) / client DDK version (%u.%u).",
-				__FUNCTION__,
-				PVRVERSION_MAJ, PVRVERSION_MIN,
+		/*
+		 * YDT1 bring-up: this device's /vendor ships the PVR 1.11 userspace
+		 * (lib/libsrv_um.so reports "1.11@5425693") while every PVR drop in
+		 * this tree is DDK 1.10, and the factory 1.11 kernel source is not
+		 * available.  Refusing here costs a whole boot and tells us nothing
+		 * beyond the version string, so let the client through and let the
+		 * bridge itself report what it cannot handle.  Build options already
+		 * matched, so only the DDK label differs.
+		 */
+		PVR_LOG(("YDT1: WARNING accepting client DDK version (%u.%u) against driver (%u.%u) -- bridge ABI unverified",
 				PVRVERSION_UNPACK_MAJ(ui32ClientDDKVersion),
-				PVRVERSION_UNPACK_MIN(ui32ClientDDKVersion)));
-		eError = PVRSRV_ERROR_DDK_VERSION_MISMATCH;
-		PVR_DBG_BREAK;
-		goto chk_exit;
+				PVRVERSION_UNPACK_MIN(ui32ClientDDKVersion),
+				PVRVERSION_MAJ, PVRVERSION_MIN));
 	}
 	else
 	{

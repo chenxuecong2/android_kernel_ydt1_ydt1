@@ -103,7 +103,12 @@ modname_flags  = $(if $(filter 1,$(words $(modname))),\
 
 orig_c_flags   = $(KBUILD_CPPFLAGS) $(KBUILD_CFLAGS) $(KBUILD_SUBDIR_CCFLAGS) \
                  $(ccflags-y) $(CFLAGS_$(basetarget).o)
-_c_flags       = $(filter-out $(CFLAGS_REMOVE_$(basetarget).o), $(orig_c_flags))
+# ydt1: this MTK 4.9 tree sprinkles `subdir-ccflags-y += -Werror` over ~470
+# Makefiles.  GCC 10/11 add diagnostics that older GCC did not have
+# (-Warray-bounds, -Wstringop-*, -Wpacked-not-aligned, ...), which turn into
+# hard errors on completely unmodified vendor code.  Demote *after* all the
+# per-directory flags so the tree still builds; warnings stay visible.
+_c_flags       = $(filter-out $(CFLAGS_REMOVE_$(basetarget).o), $(orig_c_flags)) -Wno-error -I$(srctree)/$(src)
 orig_a_flags   = $(KBUILD_CPPFLAGS) $(KBUILD_AFLAGS) $(KBUILD_SUBDIR_ASFLAGS) \
                  $(asflags-y) $(AFLAGS_$(basetarget).o)
 _a_flags       = $(filter-out $(AFLAGS_REMOVE_$(basetarget).o), $(orig_a_flags))

@@ -2363,6 +2363,11 @@ static int _parse_tag_videolfb(void)
 
 found:
 	is_videofb_parse_done = 1;
+	/* YDT1: this is LK-authored data; print it unconditionally so the
+	 * field widths and ordering can be checked against what LK wrote. */
+	pr_err("[YDT1-DISP] videolfb: lcm='%s' islcmfound=%d is_lcm_inited=%u fps=%u fb_base=0x%lx vram=0x%x\n",
+	       mtkfb_lcm_name, islcmconnected, is_lcm_inited, lcd_fps,
+	       (unsigned long)fb_base, vramsize);
 	DISPCHECK("[DT][videolfb] islcmfound = %d\n",
 		islcmconnected);
 	DISPCHECK("[DT][videolfb] is_lcm_inited = %d\n",
@@ -2607,11 +2612,29 @@ static int mtkfb_probe(struct platform_device *pdev)
 
 	primary_display_set_frame_buffer_address(
 		(unsigned long)(fbdev->fb_va_base), fb_pa, fb_base);
-	primary_display_init(mtkfb_find_lcm_driver(), lcd_fps, is_lcm_inited);
+	{
+		/*
+		 * YDT1: the return value used to be discarded, so a half-built
+		 * display path still registered a framebuffer and every later
+		 * failure was silent.
+		 */
+		int pd_ret = primary_display_init(mtkfb_find_lcm_driver(),
+						  lcd_fps, is_lcm_inited);
+
+		if (pd_ret)
+			pr_err("[YDT1-DISP] primary_display_init FAILED ret=%d lcm=%s is_lcm_inited=%u\n",
+			       pd_ret, mtkfb_lcm_name, is_lcm_inited);
+		else
+			pr_info("[YDT1-DISP] primary_display_init ok lcm=%s is_lcm_inited=%u\n",
+				mtkfb_lcm_name, is_lcm_inited);
+	}
 
 	init_state++;		/* 1 */
 	MTK_FB_XRES = DISP_GetScreenWidth();
 	MTK_FB_YRES = DISP_GetScreenHeight();
+	pr_err("[YDT1-DISP] fb geometry %ux%u bpp=%u pages=%u fb_base=0x%lx\n",
+	       MTK_FB_XRES, MTK_FB_YRES, DISP_GetScreenBpp(), DISP_GetPages(),
+	       (unsigned long)fb_base);
 	fb_xres_update = MTK_FB_XRES;
 	fb_yres_update = MTK_FB_YRES;
 

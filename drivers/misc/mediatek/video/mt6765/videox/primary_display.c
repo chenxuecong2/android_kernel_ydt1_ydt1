@@ -3843,10 +3843,20 @@ int primary_display_init(char *lcm_name, unsigned int lcm_fps,
 	 *  --
 	 */
 	if (likely(primary_display_mode == DIRECT_LINK_MODE)) {
-		_build_path_direct_link();
+		int link_ret = _build_path_direct_link();
+
+		/* YDT1: a failed path build used to go unnoticed here. */
+		if (link_ret)
+			pr_err("[YDT1-DISP] _build_path_direct_link FAILED ret=%d dpmgr_handle=%px\n",
+			       link_ret, pgc->dpmgr_handle);
+		else
+			pr_info("[YDT1-DISP] path built, dpmgr_handle=%px plcm=%px\n",
+				pgc->dpmgr_handle, pgc->plcm);
 		pgc->session_mode = DISP_SESSION_DIRECT_LINK_MODE;
 		DISPINFO("primary display is DIRECT LINK MODE\n");
 	} else {
+		pr_err("[YDT1-DISP] primary display mode is WRONG (%d)\n",
+		       primary_display_mode);
 		DISPINFO("primary display mode is WRONG\n");
 	}
 	if (use_cmdq && is_lcm_inited) {
@@ -3952,6 +3962,8 @@ int primary_display_init(char *lcm_name, unsigned int lcm_fps,
 		DDP_OVL_GOLDEN_SETTING, &gset_arg);
 	replace_fb_addr_to_mva();
 
+	pr_err("[YDT1-DISP] lcm init branch: is_lcm_inited=%u use_cmdq=%u\n",
+	       is_lcm_inited, use_cmdq);
 	if (is_lcm_inited) {
 		/* ??? why need */
 		/* no need lcm power on,because lk power on lcm */
@@ -3968,6 +3980,7 @@ int primary_display_init(char *lcm_name, unsigned int lcm_fps,
 		}
 
 		ret = disp_lcm_init(pgc->plcm, 1);
+		pr_err("[YDT1-DISP] disp_lcm_init ret=%d\n", ret);
 	}
 	if (!ret)
 		primary_display_set_lcm_power_state_nolock(LCM_ON);
@@ -6925,6 +6938,14 @@ int primary_display_user_cmd(unsigned int cmd, unsigned long arg)
 	int ret = 0;
 	struct cmdqRecStruct *handle = NULL;
 	int cmdqsize = 0;
+
+	/* A PQ ioctl can arrive before the display path exists (e.g. when the
+	 * LCM driver refused to init). Dereferencing dpmgr_handle then faults
+	 * outside uaccess and takes the whole system down. */
+	if (pgc == NULL || pgc->dpmgr_handle == NULL) {
+		DISPERR("display path not ready, cmd=0x%08x\n", cmd);
+		return -ENODEV;
+	}
 
 	mmprofile_log_ex(ddp_mmp_get_events()->primary_display_cmd,
 		MMPROFILE_FLAG_START, _IOC_NR(cmd), 0);

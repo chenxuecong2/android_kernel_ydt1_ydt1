@@ -1774,3 +1774,80 @@ static void __exit firmware_class_exit(void)
 
 fs_initcall(firmware_class_init);
 module_exit(firmware_class_exit);
+
+/*
+ * YDT1 diagnostics: the PowerVR driver asks for a BVNC-specific firmware and
+ * fails, which breaks gralloc/HWComposer and leaves the device with no UI.
+ * /vendor is not even mounted during initcalls, so look at it from a work item
+ * once userspace has mounted the vendor partition.  This must not run from the
+ * timer callback itself: filp_open/iterate_dir take sleeping locks.
+ */
+static int ydt1_fw_ls_actor(struct dir_context *ctx, const char *name,
+			    int namlen, loff_t off, u64 ino, unsigned d_type)
+{
+	pr_err("[YDT1-FW]   %s\n", name);
+	return 0;
+}
+
+static void ydt1_fw_probe_work(struct work_struct *work)
+{
+	static const char * const dirs[] = {
+		"/vendor/firmware",
+		"/etc/firmware",
+		"/firmware/image",
+	};
+	static const char * const names[] = {
+		"rgx.fw.22.68.54.30",
+		"rgx.fw.22.68p.54.30",
+		"rgx.fw",
+	};
+	struct dir_context ctx = { .actor = ydt1_fw_ls_actor };
+	struct file *f;
+	char path[128];
+	int i, j;
+
+	for (i = 0; i < ARRAY_SIZE(dirs); i++) {
+		f = filp_open(dirs[i], O_RDONLY | O_DIRECTORY | O_LARGEFILE, 0);
+		if (IS_ERR(f)) {
+			pr_err("[YDT1-FW] opendir %s -> %ld\n", dirs[i],
+			       PTR_ERR(f));
+			continue;
+		}
+		pr_err("[YDT1-FW] listing %s\n", dirs[i]);
+		iterate_dir(f, &ctx);
+		filp_close(f, NULL);
+
+		/* checked by hand: request_firmware() would block 60s per miss */
+		for (j = 0; j < ARRAY_SIZE(names); j++) {
+			snprintf(path, sizeof(path), "%s/%s", dirs[i], names[j]);
+			f = filp_open(path, O_RDONLY | O_LARGEFILE, 0);
+			if (IS_ERR(f)) {
+				pr_err("[YDT1-FW]   stat %s -> %ld\n", path,
+				       PTR_ERR(f));
+				continue;
+			}
+			pr_err("[YDT1-FW]   stat %s -> OK size=%lld\n", path,
+			       (long long)i_size_read(file_inode(f)));
+			filp_close(f, NULL);
+		}
+	}
+	pr_err("[YDT1-FW] done\n");
+}
+
+static DECLARE_WORK(ydt1_fw_work, ydt1_fw_probe_work);
+
+static void ydt1_fw_probe_tick(unsigned long data)
+{
+	schedule_work(&ydt1_fw_work);
+}
+
+static struct timer_list ydt1_fw_timer;
+
+static int __init ydt1_fw_probe_init(void)
+{
+	/* init's mount phase ends at kernel-time ~18.3s */
+	setup_timer(&ydt1_fw_timer, ydt1_fw_probe_tick, 0);
+	mod_timer(&ydt1_fw_timer, jiffies + 22 * HZ);
+	return 0;
+}
+late_initcall(ydt1_fw_probe_init);

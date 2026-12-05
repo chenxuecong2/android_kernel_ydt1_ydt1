@@ -445,17 +445,14 @@ static int __maybe_unused mtk8250_runtime_suspend(struct device *dev)
 	struct mtk8250_data *data = dev_get_drvdata(dev);
 	struct uart_8250_port *up = serial8250_get_port(data->line);
 
-	/*wait until UART in idle status*/
-	while
-		(serial_in(up, MTK_UART_DEBUG0));
-
-	if (data->clk_count == 0U)
-		pr_debug("%s clock count is 0\n", __func__);
-	else {
-		clk_disable_unprepare(data->bus_clk);
-		data->clk_count--;
-	}
-
+	/*
+	 * YDT1: never gate the bus clock while bringing this port up. Once
+	 * userspace closes /dev/console the port is runtime-suspended, but
+	 * earlycon keeps writing to the same registers -- gating the clock there
+	 * silently discards every later kernel message, which looks like a hang.
+	 */
+	pr_err("[UART-KEEP] runtime_suspend line=%d cons=%px clk_count=%u\n",
+	       data->line, up ? up->port.cons : NULL, data->clk_count);
 	return 0;
 }
 

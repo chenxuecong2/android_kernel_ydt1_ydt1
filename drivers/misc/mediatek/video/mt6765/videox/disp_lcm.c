@@ -1044,6 +1044,9 @@ struct disp_lcm_handle *disp_lcm_probe(char *plcm_name,
 	struct disp_lcm_handle *plcm = NULL;
 
 	DISPFUNC();
+	/* YDT1: the LK/kernel name match used to fail completely silently. */
+	pr_err("[YDT1-DISP] disp_lcm_probe plcm_name=%s lcm_count=%d is_lcm_inited=%d\n",
+	       plcm_name ? plcm_name : "(null)", _lcm_count(), is_lcm_inited);
 	DISPCHECK("plcm_name=%s is_lcm_inited %d\n", plcm_name, is_lcm_inited);
 
 #if defined(MTK_LCM_DEVICE_TREE_SUPPORT)
@@ -1082,6 +1085,9 @@ struct disp_lcm_handle *disp_lcm_probe(char *plcm_name,
 			DISPCHECK("LCM Name NULL\n");
 		} else {
 			lcm_drv = lcm_driver_list[0];
+			pr_err("[YDT1-DISP] name compare kernel='%s' lk='%s'%s\n",
+			       lcm_drv->name, plcm_name,
+			       strcmp(lcm_drv->name, plcm_name) ? " MISMATCH" : " ok");
 			if (strcmp(lcm_drv->name, plcm_name)) {
 				DISPERR(
 					"FATAL ERROR!!!LCM Driver defined in kernel(%s) is different with LK(%s)\n",
