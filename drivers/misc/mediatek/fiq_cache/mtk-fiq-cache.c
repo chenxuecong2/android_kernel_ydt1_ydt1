@@ -33,8 +33,10 @@ static int __init fiq_cache_init(void)
 {
 	unsigned long *step_pa = aee_rr_rec_fiq_cache_step_pa();
 
-	/* ydt1: ram_console 未初始化时该函数返回 NULL（本机 mrdump 因 LK 版本
-	 * 不匹配失败），原来直接把 NULL 传下去，随后在 aee_rr 里空指针 panic。 */
+	/* ydt1: this function returns NULL when ram_console is not initialized
+	 * (mrdump fails on this device due to an LK version mismatch). The NULL
+	 * pointer was previously passed downstream, which then caused a
+	 * null-pointer panic inside aee_rr. */
 	if (!step_pa)
 		return 0;
 

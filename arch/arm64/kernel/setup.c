@@ -234,11 +234,13 @@ static void __init request_standard_resources(void)
 u64 __cpu_logical_map[NR_CPUS] = { [0 ... NR_CPUS-1] = INVALID_HWID };
 
 /*
- * ydt1: 裸串口打印。
+ * ydt1: raw UART output.
  *
- * 不注册 console、不碰分频，只轮询 LSR.THRE 后写 THR —— 分频是 LK 配好的
- * 921600，任何重设都会毁掉它（earlycon 的 init_port() 就是这么干坏事的）。
- * 用来在 setup_arch() 入口拿到最早的一行证据。
+ * Does not register a console and does not touch the divisor; it only polls
+ * LSR.THRE and then writes THR -- the divisor was already set up by LK to
+ * 921600, and reprogramming it destroys that (which is exactly what earlycon's
+ * init_port() does). Used to get the earliest line of evidence at the entry of
+ * setup_arch().
  */
 static void __iomem *ydt1_uart;
 
@@ -283,9 +285,11 @@ void __init setup_arch(char **cmdline_p)
 	early_ioremap_init();
 
 	/*
-	 * ydt1: 最早的一行证据 —— 内核有没有进 setup_arch、x0 指的 DTB 合不合法。
+	 * ydt1: the earliest line of evidence -- whether the kernel reached
+	 * setup_arch, and whether the DTB pointed to by x0 is valid.
 	 *
-	 * 合法 FDT 的 magic 是 0xd00dfeed；用 readl() 按小端读出来会是 0xedfe0dd0。
+	 * A valid FDT magic is 0xd00dfeed; read little-endian via readl() it
+	 * comes back as 0xedfe0dd0.
 	 */
 	ydt1_uart = early_ioremap(0x11002000, 0x1000);
 	ydt1_puts("\n[ydt1] setup_arch reached fdt=");
@@ -305,16 +309,20 @@ void __init setup_arch(char **cmdline_p)
 	ydt1_puts("\n");
 
 	/*
-	 * ydt1: 注册 8250 earlycon。
+	 * ydt1: register the 8250 earlycon.
 	 *
-	 * cmdline 里的 earlycon= 会被 LK 重写 cmdline 时丢掉，所以直接在代码里注册。
-	 * 放在 setup_machine_fdt() 之前：如果 DTB 校验失败内核会直接 panic 且
-	 * 那时还没有任何 console，日志就全丢了。
+	 * An earlycon= on the cmdline gets dropped when LK rewrites the cmdline,
+	 * so it is registered directly in code. Placed before
+	 * setup_machine_fdt(): if DTB validation fails the kernel panics right
+	 * away and there is no console at that point yet, so the log would be
+	 * lost entirely.
 	 *
-	 * 故意不给波特率：earlycon 对 "uart,mmio32,<addr>" 形式会把 uartclk 当成
-	 * BASE_BAUD*16（29.4912MHz），而 MTK 实际 UART 时钟不是这个值，带波特率
-	 * 会走 init_port() 把 LK 配好的分频改错，输出就变成纯 0x00 噪声。
-	 * 不带波特率则只关中断、沿用现有分频。
+	 * The baud rate is omitted on purpose: for the "uart,mmio32,<addr>"
+	 * form, earlycon treats uartclk as BASE_BAUD*16 (29.4912MHz), which is
+	 * not the actual MTK UART clock. Supplying a baud rate goes through
+	 * init_port(), reprograms the divisor LK configured incorrectly, and the
+	 * output degenerates into pure 0x00 noise. Omitting it only disables
+	 * interrupts and keeps the existing divisor.
 	 */
 	setup_earlycon("uart,mmio32,0x11002000");
 

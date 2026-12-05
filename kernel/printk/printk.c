@@ -3121,7 +3121,7 @@ void console_start(struct console *console)
 }
 EXPORT_SYMBOL(console_start);
 
-static int __read_mostly keep_bootcon = 1; /* ydt1: 保留 earlycon，ttyS0 波特率不正确 */
+static int __read_mostly keep_bootcon = 1; /* ydt1: keep earlycon; ttyS0 baud is wrong */
 
 static int __init keep_bootcon_setup(char *str)
 {

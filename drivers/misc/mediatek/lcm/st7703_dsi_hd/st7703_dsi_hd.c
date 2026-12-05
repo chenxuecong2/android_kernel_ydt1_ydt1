@@ -1,13 +1,16 @@
 /*
- * ST7703 720x1280 DSI panel for ydt1 (MT6761 学习机)
+ * ST7703 720x1280 DSI panel for ydt1 (MT6761 study tablet)
  *
- * 初始化表来自厂商 4.9.190 内核 vmlinux 的反向提取：
- *   LCM_DRIVER 结构 @0xC14AB250，init 表 @0xC14AACE4（stride 66 = u8 cmd + u8 count + u8 para[64]）
- *   厂商原始表共 21 条（含 2 条 REGFLAG_DELAY），本文件按原顺序复原。
+ * The init table was reverse-engineered from the vendor 4.9.190 kernel vmlinux:
+ *   LCM_DRIVER struct @0xC14AB250, init table @0xC14AACE4 (stride 66 = u8 cmd +
+ *   u8 count + u8 para[64]). The vendor table has 21 entries (including 2
+ *   REGFLAG_DELAY); this file reproduces them in the original order.
  *
- * 时序（porch / PLL_CLOCK）取自本机 LK 内置的同名屏驱动实测输出
- * （fastboot oem dump_pllk_log 的 [DISPCHECK][LCM] 段）：
- *   vsw 4, vbp 14, vfp 16, hsw 10, hbp 40, hfp 40, PLL_CLOCK 190MHz（data_rate 380Mbps/lane）
+ * Timings (porch / PLL_CLOCK) come from the measured output of the same panel
+ * driver built into this device's LK (the [DISPCHECK][LCM] section of
+ * "fastboot oem dump_pllk_log"):
+ *   vsw 4, vbp 14, vfp 16, hsw 10, hbp 40, hfp 40, PLL_CLOCK 190MHz
+ *   (data_rate 380Mbps/lane)
  */
 
 #ifndef BUILD_LK
@@ -42,7 +45,7 @@ struct LCM_setting_table {
 	unsigned char para_list[64];
 };
 
-/* 厂商 init 表原样复原（@0xC14AACE4，21 条） */
+/* vendor init table reproduced verbatim (@0xC14AACE4, 21 entries) */
 static struct LCM_setting_table lcm_initialization_setting[] = {
 	{ 0xB9, 3,  {0xF1, 0x12, 0x83} },
 	{ 0xBA, 27, {0x33, 0x81, 0x05, 0xF9, 0x0E, 0x0E, 0x20, 0x00, 0x00, 0x00,
